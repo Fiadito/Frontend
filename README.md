@@ -63,6 +63,14 @@ El plan gratuito (Spark) no pide tarjeta y sus límites son por proyecto. El bac
 - **Combos** de S/ 100, 200 y 400 en *Productos*; en *Registrar venta* aparecen primero y hay un botón *Usar mínimo* para llegar a S/ 400.
 - **Catálogo con productos reales**: las bebidas de S/ 2–5 se venden por paquete (*Paquete x12*, *Pack x6*…), con proteínas,
   creatinas y pre entrenos de hasta S/ 679, y tres combos de S/ 400.
+- **Periodo de gracia total** en *Registrar venta* (0 a 2 quincenas, dentro de las cuotas): en esas quincenas no se paga y el interés
+  se suma al saldo; la cuota fija empieza después. El plan de pagos tiene la columna **Plazo gracia**: **T** = gracia total,
+  **S** = sin gracia (no se usa gracia parcial).
+- **Modificar plan** (en el plan de pagos de cada venta y en el estado de cuenta del socio): se puede cambiar el producto y la
+  cantidad (capital), la fecha, la modalidad, el número de cuotas, el plazo de gracia y la tasa; antes de aplicar se ve la
+  simulación (actual → nuevo y el plan completo) y la mora de cada cuota a una fecha de pago supuesta con la tasa moratoria
+  elegida. Si ya hay cuotas pagadas, solo se pueden cambiar la tasa y el número de cuotas.
+- **Días de atraso** visibles: “En mora · N días” en el Panel, Reporte de corte, Registrar pago, estado de cuenta y plan de pagos.
 - **Conversión quincenal → diaria corregida**: las tasas se guardan con 7 decimales en porcentaje y los rangos se validan sobre la TEA equivalente.
 - No se puede registrar dos veces la misma venta o pago con doble clic / doble Enter, ni un pago con fecha futura.
 
@@ -70,7 +78,7 @@ El plan gratuito (Spark) no pide tarjeta y sus límites son por proyecto. El bac
 
 `POST /auth/login`, `POST /auth/registro-negocio`, `POST /auth/logout`, `GET/POST/PUT /socios`, `PATCH /socios/{id}/estado`,
 `GET/POST/PUT /productos`, `PATCH /productos/{id}/estado`, `POST /ventas/simulacion`, `POST /ventas`, `GET /ventas/{id}`,
-`PATCH /ventas/{id}/tasa`, `GET /panel`,
+`PATCH /ventas/{id}/tasa`, `POST /ventas/{id}/simulacion`, `PUT /ventas/{id}`, `GET /panel`,
 `GET /reportes/cortes`, `GET /reportes/corte?fecha=`, `GET /obligaciones?estado=PENDIENTE`, `POST /pagos/cotizacion`,
 `POST /pagos`, `GET /pagos`, `GET /socios/me/estado-cuenta`, `GET /socios/{id}/estado-cuenta`, `GET /bitacora`.
 

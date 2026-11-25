@@ -11,6 +11,8 @@ export const CreditPolicy = Object.freeze({
     MAX_AMOUNT: 1000,
     /** Maximum fortnightly installments (4 months). */
     MAX_INSTALLMENTS: 8,
+    /** Total grace period: up to 2 fortnights (no payment, interest is capitalized), counted within the installments. */
+    MAX_GRACE_PERIODS: 2,
     /** Effective rate of a sale (compensatory interest of the plan): equivalent TEA between 15 % and 27 %. */
     MIN_SALE_RATE: 0.15,
     MAX_SALE_RATE: 0.27,
@@ -36,6 +38,21 @@ export const saleRateError = (period, value) => {
     if (!(value > 0)) return 'Ingresa la tasa efectiva de la venta.';
     if (!new EffectiveRate(period, value).annualBetween(CreditPolicy.MIN_SALE_RATE, CreditPolicy.MAX_SALE_RATE))
         return 'La tasa efectiva de la venta debe equivaler a una TEA entre 15 % y 27 %.';
+    return null;
+};
+
+/**
+ * @param {string} mode - PAGO_UNICO or CUOTAS.
+ * @param {number} installmentCount
+ * @param {number} graceCount - Fortnights of total grace.
+ * @returns {string|null} Error message, or null when the grace period is valid.
+ */
+export const graceError = (mode, installmentCount, graceCount) => {
+    if (!graceCount) return null;
+    if (graceCount < 0 || graceCount > CreditPolicy.MAX_GRACE_PERIODS)
+        return `El periodo de gracia total debe ser de 0 a ${CreditPolicy.MAX_GRACE_PERIODS} quincenas.`;
+    if (mode !== 'CUOTAS') return 'El periodo de gracia solo aplica a ventas en cuotas.';
+    if (graceCount >= installmentCount) return `Con ${graceCount} quincena(s) de gracia se necesitan al menos ${graceCount + 1} cuotas.`;
     return null;
 };
 

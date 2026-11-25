@@ -15,9 +15,12 @@ export class Installment {
      * @param {number} props.amortization
      * @param {number} props.amount - Interest + amortization.
      * @param {number} props.closingBalance
-     * @param {string} [props.status='PENDIENTE'] - PENDIENTE, PAGADA or EN_MORA.
+     * @param {string} [props.status='PENDIENTE'] - PENDIENTE, PAGADA, EN_MORA or GRACIA.
+     * @param {boolean} [props.grace=false] - Fortnight of total grace (amount 0, the interest is capitalized).
+     * @param {number} [props.lateDays=0] - Days past the due date when it is overdue and unpaid.
      */
-    constructor({id = null, saleId, number, dueDate, openingBalance, interest = 0, amortization, amount, closingBalance, status = 'PENDIENTE'}) {
+    constructor({id = null, saleId, number, dueDate, openingBalance, interest = 0, amortization, amount, closingBalance, status = 'PENDIENTE',
+                    grace = false, lateDays = 0}) {
         this.id = id;
         this.saleId = saleId;
         this.number = number;
@@ -28,10 +31,17 @@ export class Installment {
         this.amount = amount;
         this.closingBalance = closingBalance;
         this.status = status;
+        this.grace = grace;
+        this.lateDays = lateDays;
     }
 
     /** @returns {boolean} */
     get isPaid() {
         return this.status === 'PAGADA';
+    }
+
+    /** @returns {boolean} Fortnight of total grace: nothing to pay. */
+    get isGrace() {
+        return this.grace || this.status === 'GRACIA';
     }
 }

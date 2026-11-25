@@ -1,23 +1,23 @@
 <script setup>
 import {computed, ref, watch} from 'vue';
 import {creditStore} from '@/credit/application/credit.store.js';
-import {CreditPolicy, saleRateError} from '@/credit/domain/model/credit-policy.js';
 import {useFormatting} from '@/shared/presentation/composables/use-formatting.js';
 import ScheduleTable from '@/credit/presentation/components/schedule-table.vue';
-import RateField from '@/shared/presentation/components/rate-field.vue';
-import RateConversion from '@/shared/presentation/components/rate-conversion.vue';
+import SaleChangePanel from '@/credit/presentation/components/sale-change-panel.vue';
 import StatusBadge from '@/shared/presentation/components/status-badge.vue';
 
 /**
  * Plan de pagos de una venta, a un clic desde Socios, Panel, Registrar venta y Registrar pago.
- * Muestra la tasa pactada, su TEQ, el interés de cada cuota y permite cambiar la tasa de la venta:
- * las cuotas pagadas no cambian y las pendientes se recalculan desde su saldo (PATCH /ventas/{id}/tasa).
+ * Muestra la tasa pactada, su TEQ, el interés de cada cuota y permite modificar la venta (capital, fecha, modalidad, cuotas,
+ * plazo de gracia y tasa) después de simular el cambio, además de ver la mora a una fecha (SaleChangePanel).
  */
 const props = defineProps({
   visible: {type: Boolean, default: false},
   saleId: {type: Number, default: null},
   currency: {type: String, default: 'PEN'},
-  editable: {type: Boolean, default: true}
+  editable: {type: Boolean, default: true},
+  /** Open directly with the "Modificar plan" panel. */
+  startEditing: {type: Boolean, default: false}
 });
 const emit = defineEmits(['update:visible', 'changed']);
 const {formatMoney, formatDate, formatRate} = useFormatting();
@@ -26,8 +26,6 @@ const sale = ref(null);
 const loading = ref(false);
 const error = ref('');
 const changing = ref(false);
-const saving = ref(false);
-const rate = ref({period: CreditPolicy.DEFAULT_SALE_RATE_PERIOD, percent: CreditPolicy.DEFAULT_SALE_RATE * 100});
 
 const load = async () => {
   if (!props.saleId) return;
@@ -35,7 +33,6 @@ const load = async () => {
   error.value = '';
   try {
     sale.value = await creditStore.find(props.saleId);
-    rate.value = {period: sale.value.ratePeriod, percent: Number((sale.value.rateValue * 100).toFixed(7))};
   } catch (message) {
     error.value = String(message);
   } finally {
@@ -44,7 +41,7 @@ const load = async () => {
 };
 
 watch(() => [props.visible, props.saleId], ([visible]) => {
-  changing.value = false;
+  changing.value = props.startEditing;
   if (visible) load();
 }, {immediate: true});
 
@@ -53,28 +50,18 @@ const rows = computed(() => {
   if (sale.value.isInInstallments) {
     return sale.value.installments.map(i => ({
       number: i.number, dueDate: i.dueDate, openingBalance: i.openingBalance, interest: i.interest, amortization: i.amortization,
-      amount: i.amount, closingBalance: i.closingBalance, status: i.status
+      amount: i.amount, closingBalance: i.closingBalance, status: i.status, grace: i.isGrace, lateDays: i.lateDays
     }));
   }
   return [{number: 1, dueDate: sale.value.paymentDate, openingBalance: sale.value.amount, interest: sale.value.interestTotal,
-    amortization: sale.value.amount, amount: sale.value.totalToPay, closingBalance: 0, status: sale.value.status}];
+    amortization: sale.value.amount, amount: sale.value.totalToPay, closingBalance: 0, status: sale.value.status, grace: false,
+    lateDays: sale.value.lateDays}];
 });
-const paidCount = computed(() => rows.value.filter(row => row.status === 'PAGADA').length);
-const rateError = computed(() => saleRateError(rate.value.period, rate.value.percent === null ? null : rate.value.percent / 100));
-
-const applyRate = async () => {
-  if (saving.value || rateError.value) return;
-  saving.value = true;
-  error.value = '';
-  try {
-    sale.value = await creditStore.changeRate(sale.value.id, rate.value.period, rate.value.percent);
-    changing.value = false;
-    emit('changed', sale.value);
-  } catch (message) {
-    error.value = String(message);
-  } finally {
-    saving.value = false;
-  }
+/** The change was simulated and applied (PUT /ventas/{id}): show the new plan. */
+const onApplied = updated => {
+  sale.value = updated;
+  changing.value = false;
+  emit('changed', updated);
 };
 </script>
 
@@ -98,37 +85,21 @@ const applyRate = async () => {
         <div><span>TEQ de cada cuota</span><strong>{{ formatRate(sale.periodRate) }}</strong></div>
         <div><span>TEA equivalente</span><strong>{{ formatRate(sale.annualRate) }}</strong></div>
         <div><span>{{ sale.isInInstallments ? `Cuota (${sale.installmentCount})` : 'Pago único' }}</span><strong>{{ formatMoney(sale.installmentAmount, currency) }}</strong></div>
+        <div v-if="sale.graceCount"><span>Periodo de gracia</span><strong>{{ sale.graceCount }} quincena{{ sale.graceCount === 1 ? '' : 's' }} (total)</strong></div>
+        <div v-if="sale.lateDays"><span>Días de atraso</span><strong class="late">{{ sale.lateDays }} día{{ sale.lateDays === 1 ? '' : 's' }}</strong></div>
         <div><span>Interés total</span><strong>{{ formatMoney(sale.interestTotal, currency) }}</strong></div>
         <div><span>Total a pagar</span><strong>{{ formatMoney(sale.totalToPay, currency) }}</strong></div>
       </div>
 
       <schedule-table :rows="rows" :currency="currency" show-status/>
-      <p class="fi-formula">Método francés: C = P · i / (1 − (1 + i)^−n), con i = TEQ. Interés = saldo inicial × TEQ. La mora solo se cobra si una cuota se paga después de su vencimiento.</p>
+      <p class="fi-formula">Método francés: C = P · i / (1 − (1 + i)^−n), con i = TEQ. Interés = saldo inicial × TEQ.<template v-if="sale.graceCount"> Con gracia total: en las {{ sale.graceCount }} primeras quincenas no se paga y SF = SI + I; luego n = {{ sale.installmentCount - sale.graceCount }} cuotas sobre el saldo capitalizado.</template> La mora solo se cobra si una cuota se paga después de su vencimiento.</p>
 
-      <section v-if="editable && !sale.isPaid" class="fi-section change">
-        <div class="change__header">
-          <h3 class="fi-section__title">Tasa efectiva de esta venta</h3>
-          <pv-button v-if="!changing" label="Cambiar tasa" icon="pi pi-percentage" size="small" variant="outlined" @click="changing = true"/>
-        </div>
-        <template v-if="changing">
-          <div class="fi-grid fi-grid--2 change__body">
-            <div>
-              <rate-field id-prefix="plan-rate" v-model:period="rate.period" v-model:percent="rate.percent" label="Nueva tasa efectiva"
-                          help="Su TEA equivalente debe estar entre 15 % y 27 %." hint="TEA equivalente entre 15 % y 27 %."/>
-              <pv-message v-if="rateError" severity="warn" :closable="false" class="mt">{{ rateError }}</pv-message>
-              <p class="fi-muted">
-                {{ paidCount ? `Las ${paidCount} cuota(s) pagadas no cambian; ` : '' }}las cuotas pendientes se recalculan desde su saldo de capital,
-                en sus mismas fechas.
-              </p>
-              <div class="actions">
-                <pv-button label="Cancelar" text severity="secondary" @click="changing = false"/>
-                <pv-button label="Recalcular plan" icon="pi pi-refresh" :loading="saving" :disabled="Boolean(rateError)" @click="applyRate"/>
-              </div>
-            </div>
-            <rate-conversion title="Conversión de la nueva tasa" :period="rate.period" :value="rate.percent === null ? null : rate.percent / 100"/>
-          </div>
-        </template>
-      </section>
+      <div v-if="editable && !sale.isPaid && !changing" class="change-cta">
+        <span class="fi-muted">¿Quieres cambiar el capital, la tasa, las cuotas o el plazo de gracia, o ver la mora a una fecha?</span>
+        <pv-button label="Modificar plan" icon="pi pi-sliders-h" @click="changing = true"/>
+      </div>
+      <sale-change-panel v-if="editable && !sale.isPaid && changing" :sale="sale" :currency="currency" @cancel="changing = false"
+                         @applied="onApplied"/>
     </template>
   </pv-dialog>
 </template>
@@ -170,24 +141,18 @@ const applyRate = async () => {
   font-size: 1.02rem;
 }
 
-.change {
-  margin-top: 1.25rem;
-}
-
-.change__header {
+.change-cta {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: .9rem 1.1rem;
+  border: 1px solid var(--fi-border, #d7dde8);
+  border-radius: 12px;
 }
 
-.change__body {
-  margin-top: .75rem;
-  align-items: start;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: .5rem;
+.late {
+  color: var(--fi-bad);
 }
 </style>

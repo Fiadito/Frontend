@@ -18,7 +18,8 @@ import PaymentPlanDialog from '@/credit/presentation/components/payment-plan-dia
 
 /**
  * Registrar venta (Figura 8, module 7.6): member, product or combo, quantity, date-time, payment mode
- * (single payment or up to 8 fortnightly installments) and the effective rate of the sale (equivalent TEA 15 %–27 %).
+ * (single payment or up to 8 fortnightly installments, with up to 2 fortnights of total grace) and the effective rate of the
+ * sale (equivalent TEA 15 %–27 %).
  * The backend simulates the sale (POST /ventas/simulacion) and shows the amount, the interest and the French plan before saving it.
  */
 const router = useRouter();
@@ -32,7 +33,7 @@ const fromLocalText = text => new Date(Number(text.slice(0, 4)), Number(text.sli
 
 const form = reactive({
   memberId: null, productId: null, quantity: 1, purchaseDate: fromLocalText(systemClock.nowLocal()), paymentMode: SaleMode.INSTALLMENTS,
-  installmentCount: 8, ratePeriod: CreditPolicy.DEFAULT_SALE_RATE_PERIOD, ratePercent: CreditPolicy.DEFAULT_SALE_RATE * 100
+  installmentCount: 8, graceCount: 0, ratePeriod: CreditPolicy.DEFAULT_SALE_RATE_PERIOD, ratePercent: CreditPolicy.DEFAULT_SALE_RATE * 100
 });
 const saving = ref(false);
 const attempted = ref(false);
@@ -73,8 +74,18 @@ watch(member, value => {
 const request = computed(() => ({
   memberId: form.memberId, productId: form.productId, quantity: form.quantity ?? 0,
   purchaseDateTime: form.purchaseDate ? toLocalText(form.purchaseDate) : null, paymentMode: form.paymentMode,
-  installmentCount: form.installmentCount ?? 0, ratePeriod: form.ratePeriod, ratePercent: form.ratePercent
+  installmentCount: form.installmentCount ?? 0, graceCount: form.paymentMode === SaleMode.INSTALLMENTS ? (form.graceCount ?? 0) : 0,
+  ratePeriod: form.ratePeriod, ratePercent: form.ratePercent
 }));
+/** Up to 2 fortnights of total grace, always leaving at least one installment that pays. */
+const maxGrace = computed(() => Math.max(0, Math.min(CreditPolicy.MAX_GRACE_PERIODS, (form.installmentCount ?? 1) - 1)));
+watch(maxGrace, value => {
+  if ((form.graceCount ?? 0) > value) form.graceCount = value;
+});
+const firstPayingInstallment = computed(() => (form.graceCount ?? 0) + 1);
+/** With grace, the first date that is really paid is the first installment after the grace fortnights. */
+const graceRows = computed(() => (simulation.value?.schedule ?? []).filter(row => row.grace));
+const firstPayingRow = computed(() => (graceRows.value.length ? (simulation.value.schedule.find(row => !row.grace) ?? null) : null));
 const hasSelection = computed(() => Boolean(member.value && product.value));
 
 let timer = null;
@@ -103,7 +114,7 @@ watch(request, simulate, {deep: true});
 const errors = computed(() => simulation.value?.errors ?? []);
 
 const resetForm = () => {
-  Object.assign(form, {productId: null, quantity: 1, purchaseDate: fromLocalText(systemClock.nowLocal())});
+  Object.assign(form, {productId: null, quantity: 1, graceCount: 0, purchaseDate: fromLocalText(systemClock.nowLocal())});
   attempted.value = false;
 };
 
@@ -193,6 +204,12 @@ onMounted(async () => {
                            :disabled="form.paymentMode !== SaleMode.INSTALLMENTS"/>
           <small class="fi-hint">Máximo del socio: {{ maxInstallments }} cuotas</small>
         </div>
+        <div class="fi-field">
+          <label for="grace">Periodo de gracia total (quincenas) <field-help text="Quincenas al inicio del plan en las que el socio no paga; el interés de esas quincenas se suma al saldo (se capitaliza). Cuentan dentro del número de cuotas: de 0 a 2, dejando al menos una cuota que pague."/></label>
+          <pv-input-number input-id="grace" v-model="form.graceCount" show-buttons :min="0" :max="maxGrace"
+                           :disabled="form.paymentMode !== SaleMode.INSTALLMENTS || maxGrace === 0"/>
+          <small class="fi-hint">{{ form.graceCount ? `Sin pago en ${form.graceCount} quincena(s); paga desde la cuota ${firstPayingInstallment}` : 'Sin periodo de gracia' }}</small>
+        </div>
       </div>
     </section>
 
@@ -218,14 +235,16 @@ onMounted(async () => {
           <small>{{ product ? `${formatMoney(product.listPrice, currency)} × ${form.quantity ?? 0}` : 'Precio de lista × cantidad' }}</small>
         </div>
         <div class="calc">
-          <span>Fecha de pago asignada</span>
-          <strong>{{ simulation?.paymentDate ? formatDate(simulation.paymentDate) : '—' }}</strong>
-          <small>{{ simulation?.cutoffDate ? `Corte del ${formatDate(simulation.cutoffDate)}` : 'Según el corte' }}</small>
+          <span>{{ firstPayingRow ? `Primer pago (cuota ${firstPayingRow.number})` : 'Fecha de pago asignada' }}</span>
+          <strong>{{ firstPayingRow ? formatDate(firstPayingRow.dueDate) : (simulation?.paymentDate ? formatDate(simulation.paymentDate) : '—') }}</strong>
+          <small v-if="firstPayingRow">Gracia: {{ graceRows.map(row => formatDate(row.dueDate)).join(' y ') }}</small>
+          <small v-else>{{ simulation?.cutoffDate ? `Corte del ${formatDate(simulation.cutoffDate)}` : 'Según el corte' }}</small>
         </div>
         <div class="calc">
           <span>{{ form.paymentMode === SaleMode.INSTALLMENTS ? 'Cuota quincenal' : 'Pago único' }}</span>
           <strong>{{ simulation?.installmentAmount != null ? formatMoney(simulation.installmentAmount, currency) : '—' }}</strong>
-          <small>{{ simulation?.periodRate != null ? `TEQ ${formatRate(simulation.periodRate)}` : 'C = P · i / (1 − (1 + i)^−n)' }}</small>
+          <small v-if="form.paymentMode === SaleMode.INSTALLMENTS && form.graceCount">Desde la cuota {{ firstPayingInstallment }} (tras {{ form.graceCount }} de gracia)</small>
+          <small v-else>{{ simulation?.periodRate != null ? `TEQ ${formatRate(simulation.periodRate)}` : 'C = P · i / (1 − (1 + i)^−n)' }}</small>
         </div>
         <div class="calc">
           <span>Interés total</span>
@@ -250,7 +269,7 @@ onMounted(async () => {
     <section v-if="form.paymentMode === SaleMode.INSTALLMENTS" class="fi-card">
       <div class="fi-card__header">
         <h2>Plan de pagos</h2>
-        <span class="fi-soft">Cuotas quincenales fijas con interés (método francés) · vencen los días 15 y 30 (o último día del mes)</span>
+        <span class="fi-soft">Cuotas quincenales fijas con interés (método francés) · vencen los días 15 y 30 (o último día del mes){{ form.graceCount ? ` · ${form.graceCount} quincena(s) de gracia total` : '' }}</span>
       </div>
       <schedule-table v-if="simulation?.schedule?.length" :rows="simulation.schedule" :total="simulation.totalToPay ?? null" :currency="currency"/>
       <div v-else class="fi-empty"><i class="pi pi-calendar"></i><span>Selecciona socio, producto, cantidad y tasa para ver el plan de pagos.</span></div>

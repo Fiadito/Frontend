@@ -106,7 +106,7 @@ onMounted(async () => {
           <template #body="{ data }"><strong class="fi-money">{{ formatMoney(data.monto, group.moneda) }}</strong></template>
         </pv-column>
         <pv-column header="Estado">
-          <template #body="{ data }"><status-badge :status="data.estado"/></template>
+          <template #body="{ data }"><status-badge :status="data.estado" :days="data.diasAtraso ?? 0"/></template>
         </pv-column>
       </pv-data-table>
     </article>

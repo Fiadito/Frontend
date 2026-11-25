@@ -38,7 +38,8 @@ const loading = computed(() => billingStore.loading);
 const pendingOptions = computed(() => billingStore.pending.map(item => ({
   key: item.clave,
   label: `${item.codigo} — ${item.nombreSocio} — ${item.producto} — ${item.concepto} — vence ${formatDate(item.fechaVencimiento)}`,
-  status: item.estado
+  status: item.estado,
+  lateDays: item.diasAtraso ?? 0
 })));
 const obligation = computed(() => billingStore.pending.find(item => item.clave === obligationKey.value) ?? null);
 const dateIso = computed(() => (paymentDate.value ? CalendarDate.from(paymentDate.value).toIsoString() : ''));
@@ -106,7 +107,7 @@ onMounted(() => billingStore.loadPayments()
         <pv-select input-id="obligation" v-model="obligationKey" :options="pendingOptions" option-label="label" option-value="key" filter
                    placeholder="Selecciona una obligación" :loading="loading" empty-message="No hay obligaciones pendientes">
           <template #option="{ option }">
-            <span class="option">{{ option.label }} <status-badge :status="option.status"/></span>
+            <span class="option">{{ option.label }} <status-badge :status="option.status" :days="option.lateDays"/></span>
           </template>
         </pv-select>
         <div v-if="obligation">

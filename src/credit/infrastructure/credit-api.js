@@ -1,7 +1,7 @@
 import {BaseApi} from '@/shared/infrastructure/base-api.js';
 
 /**
- * RESTful client of the Credit context: /ventas, /ventas/simulacion, /ventas/{id}/tasa and /cuotas.
+ * RESTful client of the Credit context: /ventas, /ventas/simulacion, /ventas/{id}/tasa, /ventas/{id}/simulacion and /cuotas.
  */
 export class CreditApi extends BaseApi {
 
@@ -32,5 +32,21 @@ export class CreditApi extends BaseApi {
      */
     changeRate(id, rate) {
         return this.http.patch(`/ventas/${id}/tasa`, rate);
+    }
+
+    /**
+     * Simulates changes to a registered sale (and the late interest at a date) without saving.
+     *
+     * @param {number} id
+     * @param {Object} change - idProducto, cantidad, fechaHoraCompra, modalidad, nCuotas, nGracia, periodoTasa, valorTasa,
+     *   fechaPagoSimulada, periodoTasaMora, valorTasaMora.
+     */
+    simulateChange(id, change) {
+        return this.http.post(`/ventas/${id}/simulacion`, change);
+    }
+
+    /** @param {number} id @param {Object} change - Same fields as simulateChange (the late-interest ones are ignored). */
+    modify(id, change) {
+        return this.http.put(`/ventas/${id}`, change);
     }
 }

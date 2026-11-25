@@ -54,7 +54,7 @@ onMounted(load);
     <stat-card icon="pi pi-wallet" label="Total por cobrar" :value="formatMoney(panel?.totalPorCobrar ?? 0)" value-tone="primary"
                :note="`En ${plural(panel?.creditosVigentes ?? 0, 'crédito')} vigente${(panel?.creditosVigentes ?? 0) === 1 ? '' : 's'}`"/>
     <stat-card icon="pi pi-exclamation-circle" tone="bad" label="Monto vencido" :value="formatMoney(panel?.montoVencido ?? 0)" value-tone="bad"
-               :note="panel?.obligacionesVencidas ? `${plural(panel.obligacionesVencidas, 'obligación')} vencida(s), sin contar la mora` : 'No hay cuotas vencidas'"/>
+               :note="panel?.obligacionesVencidas ? `${panel.obligacionesVencidas} ${panel.obligacionesVencidas === 1 ? 'obligación vencida' : 'obligaciones vencidas'}, sin contar la mora` : 'No hay cuotas vencidas'"/>
     <stat-card icon="pi pi-calendar" tone="ok" label="Próximo pago" :value="panel?.proximoPago ? formatDate(panel.proximoPago.fecha) : '—'" value-tone="primary"
                :note="panel?.proximoPago ? `${formatMoney(panel.proximoPago.monto)} · ${panel.proximoPago.cantidad} pago(s) programado(s)` : 'Sin pagos programados'"/>
     <stat-card icon="pi pi-users" tone="violet" label="Socios en mora" :value="String(panel?.sociosEnMora ?? 0)"
@@ -96,7 +96,7 @@ onMounted(load);
         <template #body="{ data }"><span class="fi-money">{{ formatMoney(data.saldoFinal) }}</span></template>
       </pv-column>
       <pv-column header="Estado">
-        <template #body="{ data }"><status-badge :status="data.estado"/></template>
+        <template #body="{ data }"><status-badge :status="data.estado" :days="data.diasAtraso ?? 0"/></template>
       </pv-column>
       <pv-column header="Plan">
         <template #body="{ data }">

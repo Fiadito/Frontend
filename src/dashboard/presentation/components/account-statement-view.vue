@@ -33,10 +33,22 @@ watch(sales, list => {
   if (!list.some(sale => sale.id === selectedSaleId.value)) selectedSaleId.value = list[0]?.id ?? null;
 }, {immediate: true});
 const selectedSale = computed(() => sales.value.find(sale => sale.id === selectedSaleId.value) ?? null);
-const scheduleRows = computed(() => props.statement.obligaciones.filter(item => item.idVenta === selectedSaleId.value).map(item => ({
-  number: item.numero, dueDate: item.fechaVencimiento, openingBalance: Number(item.saldoInicial), interest: Number(item.interes ?? 0),
-  amortization: Number(item.amortizacion), amount: Number(item.monto), closingBalance: Number(item.saldoFinal), status: item.estado
-})));
+/** Full plan of the selected sale: its installments (including the fortnights of total grace) or its single payment. */
+const scheduleRows = computed(() => {
+  const sale = selectedSale.value;
+  if (sale?.modalidad === 'CUOTAS' && sale.cuotas?.length) {
+    return sale.cuotas.map(item => ({
+      number: item.numero, dueDate: item.fechaVencimiento, openingBalance: Number(item.saldoInicial), interest: Number(item.interes ?? 0),
+      amortization: Number(item.amortizacion), amount: Number(item.montoCuota), closingBalance: Number(item.saldoFinal), status: item.estado,
+      grace: Boolean(item.gracia), lateDays: item.diasAtraso ?? 0
+    }));
+  }
+  return props.statement.obligaciones.filter(item => item.idVenta === selectedSaleId.value).map(item => ({
+    number: item.numero, dueDate: item.fechaVencimiento, openingBalance: Number(item.saldoInicial), interest: Number(item.interes ?? 0),
+    amortization: Number(item.amortizacion), amount: Number(item.monto), closingBalance: Number(item.saldoFinal), status: item.estado,
+    grace: false, lateDays: item.diasAtraso ?? 0
+  }));
+});
 const hasOverdue = computed(() => props.statement.pendientes.some(item => item.diasMora > 0));
 </script>
 
@@ -60,7 +72,7 @@ const hasOverdue = computed(() => props.statement.pendientes.some(item => item.d
       <div class="plan__tools">
         <pv-select v-if="saleOptions.length > 1" v-model="selectedSaleId" :options="saleOptions" option-label="label" option-value="value"
                    aria-label="Elegir compra" class="sale-select"/>
-        <pv-button v-if="editable && selectedSale && selectedSale.estado !== 'PAGADA'" label="Cambiar tasa" icon="pi pi-percentage"
+        <pv-button v-if="editable && selectedSale && selectedSale.estado !== 'PAGADA'" label="Modificar plan" icon="pi pi-sliders-h"
                    size="small" variant="outlined" @click="planVisible = true"/>
       </div>
     </div>
@@ -70,6 +82,7 @@ const hasOverdue = computed(() => props.statement.pendientes.some(item => item.d
         <div><span>Tasa pactada</span><strong>{{ selectedSale.periodoTasa }} {{ formatRate(selectedSale.valorTasa, 2) }}</strong></div>
         <div><span>TEQ de cada cuota</span><strong>{{ formatRate(selectedSale.tasaQuincenal) }}</strong></div>
         <div><span>Número de cuotas</span><strong>{{ selectedSale.modalidad === 'CUOTAS' ? selectedSale.nCuotas : '1 (pago único)' }}</strong></div>
+        <div v-if="selectedSale.nGracia"><span>Periodo de gracia</span><strong>{{ selectedSale.nGracia }} quincena{{ selectedSale.nGracia === 1 ? '' : 's' }} (total)</strong></div>
         <div><span>Cuota (fija)</span><strong>{{ formatMoney(selectedSale.cuota, currency) }}</strong></div>
         <div><span>Interés total</span><strong>{{ formatMoney(selectedSale.interesTotal, currency) }}</strong></div>
         <div><span>Total a pagar</span><strong>{{ formatMoney(selectedSale.totalAPagar, currency) }}</strong></div>
@@ -100,7 +113,7 @@ const hasOverdue = computed(() => props.statement.pendientes.some(item => item.d
           </template>
         </pv-column>
         <pv-column header="Estado">
-          <template #body="{ data }"><status-badge :status="data.obligacion.estado"/></template>
+          <template #body="{ data }"><status-badge :status="data.obligacion.estado" :days="data.diasMora ?? 0"/></template>
         </pv-column>
       </pv-data-table>
       <p v-if="hasOverdue" class="fi-muted note">La mora solo aparece en lo vencido. Se estima con TEA 60 %; la tasa real se coloca al registrar el pago.</p>
@@ -134,7 +147,7 @@ const hasOverdue = computed(() => props.statement.pendientes.some(item => item.d
     </section>
   </div>
 
-  <payment-plan-dialog v-if="editable" v-model:visible="planVisible" :sale-id="selectedSale?.id ?? null" :currency="currency"
+  <payment-plan-dialog v-if="editable" v-model:visible="planVisible" start-editing :sale-id="selectedSale?.id ?? null" :currency="currency"
                        @changed="emit('changed')"/>
 </template>
 

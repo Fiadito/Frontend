@@ -21,6 +21,7 @@ export class CreditSale {
      * @param {string} props.purchaseDateTime - "YYYY-MM-DDTHH:mm".
      * @param {string} props.paymentMode - PAGO_UNICO or CUOTAS.
      * @param {number} props.installmentCount
+     * @param {number} [props.graceCount=0] - Fortnights of total grace at the start (within installmentCount).
      * @param {string} props.ratePeriod - Period of the effective rate of the sale.
      * @param {number} props.rateValue - Effective rate of the sale (fraction).
      * @param {number} props.periodRate - TEQ applied in each installment.
@@ -30,11 +31,12 @@ export class CreditSale {
      * @param {number} props.interestTotal
      * @param {number} props.totalToPay - Capital + interest.
      * @param {string} props.status - PENDIENTE, PAGADA or EN_MORA.
+     * @param {number} [props.lateDays=0] - Days past due of the oldest overdue obligation.
      * @param {Installment[]} [props.installments]
      */
     constructor({id, memberId, memberName = '', productId, productName = '', quantity, listPrice, amount, purchaseDateTime, paymentMode,
-                    installmentCount, ratePeriod, rateValue, periodRate, annualRate, paymentDate, installmentAmount, interestTotal = 0,
-                    totalToPay, status, installments = []}) {
+                    installmentCount, graceCount = 0, ratePeriod, rateValue, periodRate, annualRate, paymentDate, installmentAmount, interestTotal = 0,
+                    totalToPay, status, lateDays = 0, installments = []}) {
         this.id = id;
         this.memberId = memberId;
         this.memberName = memberName;
@@ -46,6 +48,7 @@ export class CreditSale {
         this.purchaseDateTime = purchaseDateTime;
         this.paymentMode = paymentMode;
         this.installmentCount = installmentCount;
+        this.graceCount = graceCount;
         this.ratePeriod = ratePeriod;
         this.rateValue = rateValue;
         this.periodRate = periodRate;
@@ -55,6 +58,7 @@ export class CreditSale {
         this.interestTotal = interestTotal;
         this.totalToPay = totalToPay;
         this.status = status;
+        this.lateDays = lateDays;
         this.installments = installments;
     }
 
